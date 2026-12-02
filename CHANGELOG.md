@@ -2,6 +2,13 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti header `@version` userscript.
 
+## [1.2]
+
+### Diubah
+- Unduhan kini selalu berpasangan dalam satu tombol **UNDUH ↓**: JSON dan HTML dibuat sekaligus, nama berkas sama, hanya beda ekstensi, dengan jeda 350 ms agar browser tidak menolak unduhan ganda.
+- Tombol terpisah `SOAL ↓` dan `HTML` dihapus karena keduanya tidak lagi dipakai sendiri-sendiri.
+- Unduhan otomatis pasca-`start` juga menghasilkan kedua berkas.
+
 ## [1.1]
 
 ### Diperbaiki

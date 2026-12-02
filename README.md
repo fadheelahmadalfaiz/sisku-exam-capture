@@ -19,7 +19,8 @@ Pembaruan berikutnya otomatis lewat `@updateURL`.
 ## Perilaku
 
 - Hook `fetch` pada `POST /exams/{id}/start`. Respons yang berisi `questions[]` disalin dan disimpan ke `localStorage` (`sisku-captured-<sessionId>`, indeks 5 sesi terakhir).
-- Unduhan otomatis sekali per sesi (JSON), 600 ms setelah tersimpan.
+- Unduhan otomatis sekali per sesi (JSON + HTML berpasangan), 600 ms setelah tersimpan.
+- Satu tombol **UNDUH ↓** mengunduh keduanya sekaligus: JSON untuk pemrosesan, HTML untuk dicetak. Nama berkas sama, hanya ekstensi berbeda.
 - Tombol **SOAL ↓** (JSON) dan **HTML** (versi siap cetak) hanya muncul selama halaman ujian terbuka, diposisikan di atas menu bawah, dan hilang saat ujian ditutup.
 - Tombol tetap mengunduh data terakhir walau halaman baru dimuat ulang selama attempt masih dibuka.
 - Cadangan lewat `MutationObserver` pada `#exam-question-list` bila respons terlewat (attempt lanjutan).

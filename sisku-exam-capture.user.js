@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         SISKU Exam Capture (unduh soal ujian)
 // @namespace    sisku.exam.capture
-// @version      1.1
-// @description  Menyimpan & mengunduh naskah soal saat ujian dibuka. Tombol muncul hanya selama ujian berjalan.
+// @version      1.2
+// @description  Menyimpan & mengunduh naskah soal (JSON + HTML sekaligus) saat ujian dibuka. Tombol hanya selama ujian berjalan.
 // @match        https://sisku.up.railway.app/*
 // @updateURL    https://github.com/fadheelahmadalfaiz/sisku-exam-capture/releases/latest/download/sisku-exam-capture.user.js
 // @downloadURL  https://github.com/fadheelahmadalfaiz/sisku-exam-capture/releases/latest/download/sisku-exam-capture.user.js
@@ -13,8 +13,8 @@
 
 /*  Pakai
     1. Violentmonkey/Tampermonkey → New script → tempel file ini → simpan.
-    2. Mulai ujian seperti biasa. Soal otomatis disimpan & diunduh sekali (JSON).
-       Tombol "SOAL ↓" / "HTML" muncul selama halaman ujian terbuka saja.
+    2. Mulai ujian seperti biasa. Soal otomatis disimpan & diunduh sekali (JSON + HTML berpasangan).
+       Tombol "UNDUH ↓" (JSON + HTML sekaligus) muncul selama halaman ujian terbuka saja.
     3. Setelah ujian selesai naskah tetap tersimpan di perangkat (5 sesi terakhir);
        tombolnya tidak lagi menganggu halaman lain.
     Catatan: kunci jawaban tidak ikut, karena respons siswa tidak memuatnya.
@@ -172,12 +172,14 @@ h1{font-size:18px}small{color:#64748b}ol{padding-left:22px}</style></head><body>
     state.ui.style.display = show ? 'block' : 'none';
   }
 
-  function dump(kind) {
+  // Unduhan selalu berpasangan: JSON (data mentah untuk pemrosesan) dan HTML (siap cetak),
+  // nama sama, hanya beda ekstensi, dengan jeda kecil agar browser tidak menolak unduhan ganda.
+  function dump() {
     const payload = latest();
     if (!payload) return;
     const base = safeName(payload.title) + '_' + stamp();
-    if (kind === 'json') download(base + '.json', 'application/json', JSON.stringify(payload, null, 2));
-    else download(base + '.html', 'text/html', toHtml(payload));
+    download(base + '.json', 'application/json', JSON.stringify(payload, null, 2));
+    setTimeout(() => download(base + '.html', 'text/html', toHtml(payload)), 350);
   }
 
   function mount() {
@@ -192,8 +194,7 @@ h1{font-size:18px}small{color:#64748b}ol{padding-left:22px}</style></head><body>
       element.addEventListener('click', handler);
       box.append(element);
     };
-    button('SOAL ↓', () => dump('json'), '#065f46');
-    button('HTML', () => dump('html'), '#1d4ed8');
+    button('UNDUH ↓', () => dump(), '#065f46');
     document.body.append(box);
     state.ui = box;
     paint();
