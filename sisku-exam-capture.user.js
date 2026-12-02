@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         SISKU Exam Capture (unduh soal ujian)
 // @namespace    sisku.exam.capture
-// @version      1.0
-// @description  Menyimpan & mengunduh naskah soal saat ujian dibuka, plus tombol unduh ulang setelah refresh.
+// @version      1.1
+// @description  Menyimpan & mengunduh naskah soal saat ujian dibuka. Tombol muncul hanya selama ujian berjalan.
 // @match        https://sisku.up.railway.app/*
 // @updateURL    https://github.com/fadheelahmadalfaiz/sisku-exam-capture/releases/latest/download/sisku-exam-capture.user.js
 // @downloadURL  https://github.com/fadheelahmadalfaiz/sisku-exam-capture/releases/latest/download/sisku-exam-capture.user.js
@@ -14,10 +14,10 @@
 /*  Pakai
     1. Violentmonkey/Tampermonkey → New script → tempel file ini → simpan.
     2. Mulai ujian seperti biasa. Soal otomatis disimpan & diunduh sekali (JSON).
-       Tombol "SOAL ↓" (JSON) dan "HTML" tersedia untuk unduh manual kapan saja.
-    3. Setelah refresh atau ujian selesai, tombol tetap mengunduh data terakhir.
-    Catatan: naskah hanya bisa diambil selama soal pernah tampil / attempt di-start.
-    Kunci jawaban tidak ikut, karena respons siswa tidak memuatnya.
+       Tombol "SOAL ↓" / "HTML" muncul selama halaman ujian terbuka saja.
+    3. Setelah ujian selesai naskah tetap tersimpan di perangkat (5 sesi terakhir);
+       tombolnya tidak lagi menganggu halaman lain.
+    Catatan: kunci jawaban tidak ikut, karena respons siswa tidak memuatnya.
 */
 
 (function () {
@@ -28,11 +28,10 @@
   const STORE_PREFIX = 'sisku-captured-';
   const MAX_KEEP = 5;
 
-  const state = { autoDone: new Set(), ui: null };
+  const state = { autoDone: new Set(), ui: null, visibleTimer: null };
   window.__siskuCapture = state;
 
-  // ---------- util ----------
-  const safeName = (s) => String(s || 'soal').replace(/[^\w.\-]+/g, '_').slice(0, 60);
+  const safeName = (value) => String(value || 'soal').replace(/[^\w.\-]+/g, '_').slice(0, 60);
   const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
 
   function save(sessionId, payload) {
@@ -42,7 +41,6 @@
         .filter((id) => id !== sessionId);
       localStorage.setItem(STORE_PREFIX + 'index', JSON.stringify([sessionId, ...index].slice(0, MAX_KEEP)));
     } catch (_) {}
-    paint();
   }
 
   function load(sessionId) {
@@ -55,6 +53,17 @@
       for (const id of index) { const data = load(id); if (data) return data; }
     } catch (_) {}
     return null;
+  }
+
+  // ---------- apa yang sedang tampil ----------
+  const runnerOpen = () => {
+    const runner = document.querySelector('#exam-runner');
+    return Boolean(runner && !runner.hidden);
+  };
+
+  // Tangkapan layak ditawarkan hanya saat runner ujian terbuka.
+  function currentPayload() {
+    return runnerOpen() ? latest() : null;
   }
 
   function download(name, mime, text) {
@@ -138,7 +147,6 @@ h1{font-size:18px}small{color:#64748b}ol{padding-left:22px}</style></head><body>
       source: 'dom',
       questions: cards.map((card, index) => {
         const legend = card.querySelector('legend')?.textContent || '';
-        const controls = card.querySelectorAll('input, textarea');
         const type = card.querySelector('input[type=checkbox]') ? 'PGK'
           : card.querySelector('textarea') ? 'ESAI'
             : card.querySelector('input[type=radio]') ? 'PG' : 'ISIAN';
@@ -158,7 +166,10 @@ h1{font-size:18px}small{color:#64748b}ol{padding-left:22px}</style></head><body>
   // ---------- UI ----------
   function paint() {
     if (!state.ui) return;
-    state.ui.style.display = latest() ? 'block' : 'none';
+    const show = Boolean(currentPayload());
+    if (state.ui.dataset.shown === String(show)) return;
+    state.ui.dataset.shown = String(show);
+    state.ui.style.display = show ? 'block' : 'none';
   }
 
   function dump(kind) {
@@ -171,12 +182,13 @@ h1{font-size:18px}small{color:#64748b}ol{padding-left:22px}</style></head><body>
 
   function mount() {
     const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:8px;bottom:44px;z-index:2147483647;display:none;font:600 11px system-ui,sans-serif';
+    box.style.cssText = 'position:fixed;left:8px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2147483640;' +
+      'display:none;font:600 11px system-ui,sans-serif';
     const button = (label, handler, background) => {
       const element = document.createElement('button');
       element.type = 'button';
       element.textContent = label;
-      element.style.cssText = `margin-right:4px;padding:5px 8px;border:0;border-radius:7px;color:#fff;background:${background};cursor:pointer`;
+      element.style.cssText = `margin-right:4px;padding:5px 8px;border:0;border-radius:7px;color:#fff;background:${background};cursor:pointer;box-shadow:0 2px 6px rgba(15,23,42,.25)`;
       element.addEventListener('click', handler);
       box.append(element);
     };
@@ -204,7 +216,11 @@ h1{font-size:18px}small{color:#64748b}ol{padding-left:22px}</style></head><body>
     if (!document.body) return setTimeout(boot, 60);
     mount();
     observeList();
-    setInterval(paint, 4000);
+    // aturan tampil: hanya saat halaman ujian terbuka
+    state.visibleTimer = setInterval(() => {
+      if (!runnerOpen()) { if (state.ui && state.ui.style.display !== 'none') state.ui.style.display = 'none'; return; }
+      paint();
+    }, 1200);
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
