@@ -2,6 +2,17 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti header `@version` userscript.
 
+## [1.4]
+
+### Ditambahkan
+- Unduh manual kembali tersedia lewat pintasan **Ctrl+Shift+D**, tanpa tombol di layar (menjaga permintaan agar indikator tetap bersih).
+- Toast singkat "Naskah diunduh" / "Belum ada naskah untuk diunduh" selama 1,8 detik.
+- Bila pintasan ditekan saat data belum tersimpan tetapi soal sedang tampil, data dikumpulkan dulu dari DOM baru diunduh.
+
+### Catatan
+- Selain pintasan, data bisa diambil dari console: `__siskuCapture.manualDump()`.
+- Fungsi UI baru sengaja tidak menyisipkan elemen tetap; toast dibuat sementara lalu dihapus.
+
 ## [1.3]
 
 ### Diubah

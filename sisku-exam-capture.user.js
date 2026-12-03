@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         SISKU Exam Capture (unduh soal ujian)
 // @namespace    sisku.exam.capture
-// @version      1.3
-// @description  Mengunduh naskah soal (JSON + HTML) otomatis saat ujian dibuka. Tanpa tombol.
+// @version      1.4
+// @description  Mengunduh naskah soal (JSON + HTML) otomatis saat ujian dibuka. Unduh ulang via Ctrl+Shift+D.
 // @match        https://sisku.up.railway.app/*
 // @updateURL    https://github.com/fadheelahmadalfaiz/sisku-exam-capture/releases/latest/download/sisku-exam-capture.user.js
 // @downloadURL  https://github.com/fadheelahmadalfaiz/sisku-exam-capture/releases/latest/download/sisku-exam-capture.user.js
@@ -16,7 +16,7 @@
     2. Mulai ujian seperti biasa. Unduhan berjalan sendiri sekali per sesi
        (JSON + HTML berpasangan) tepat setelah soal pertama tampil.
     3. Tidak ada tombol di layar. Naskah tetap tersimpan di perangkat (5 sesi terakhir);
-       berkas hasil unduhan ada di folder unduhan perangkat.
+       unduh ulang kapan saja dengan Ctrl+Shift+D.
     Catatan: kunci jawaban tidak ikut, karena respons siswa tidak memuatnya.
 */
 
@@ -168,6 +168,35 @@ h1{font-size:18px}small{color:#64748b}ol{padding-left:22px}</style></head><body>
     setTimeout(() => download(base + '.html', 'text/html', toHtml(payload)), 350);
   }
 
+  // Unduhan manual lewat pintasan, tanpa tombol di layar.
+  const flash = (message) => {
+    if (!document.body) return;
+    const element = document.createElement('div');
+    element.textContent = message;
+    element.style.cssText = 'position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));' +
+      'transform:translateX(-50%);z-index:2147483647;padding:7px 12px;border-radius:999px;' +
+      'background:rgba(15,23,42,.9);color:#f8fafc;font:600 11px/1.3 system-ui,sans-serif;pointer-events:none';
+    document.body.append(element);
+    setTimeout(() => element.remove(), 1800);
+  };
+
+  function manualDump() {
+    // runner terbuka tapi data belum tersimpan (mis. attempt dilanjutkan) -> kumpulkan dulu
+    if (!latest() && document.querySelector('#exam-question-list .exam-question')) harvestDom();
+    if (!latest()) { flash('Belum ada naskah untuk diunduh'); return; }
+    dump();
+    flash('Naskah diunduh');
+  }
+
+  function bindShortcuts() {
+    document.addEventListener('keydown', (event) => {
+      if (!event.ctrlKey || !event.shiftKey || event.altKey) return;
+      if (String(event.key || '').toLowerCase() !== 'd') return;
+      event.preventDefault();
+      manualDump();
+    }, true);
+  }
+
   // Cadangan: soal bisa muncul lewat DOM (attempt dilanjutkan tanpa respons /start).
   // Saat itu data belum ada di penyimpanan, jadi kumpulkan dulu baru unduh.
   function observeList() {
@@ -192,6 +221,7 @@ h1{font-size:18px}small{color:#64748b}ol{padding-left:22px}</style></head><body>
   const boot = () => {
     if (!document.body) return setTimeout(boot, 60);
     observeList();
+    bindShortcuts();
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
