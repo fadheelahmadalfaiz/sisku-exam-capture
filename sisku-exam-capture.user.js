@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         SISKU Exam Capture (unduh soal ujian)
 // @namespace    sisku.exam.capture
-// @version      1.2
-// @description  Menyimpan & mengunduh naskah soal (JSON + HTML sekaligus) saat ujian dibuka. Tombol hanya selama ujian berjalan.
+// @version      1.3
+// @description  Mengunduh naskah soal (JSON + HTML) otomatis saat ujian dibuka. Tanpa tombol.
 // @match        https://sisku.up.railway.app/*
 // @updateURL    https://github.com/fadheelahmadalfaiz/sisku-exam-capture/releases/latest/download/sisku-exam-capture.user.js
 // @downloadURL  https://github.com/fadheelahmadalfaiz/sisku-exam-capture/releases/latest/download/sisku-exam-capture.user.js
@@ -13,10 +13,10 @@
 
 /*  Pakai
     1. Violentmonkey/Tampermonkey → New script → tempel file ini → simpan.
-    2. Mulai ujian seperti biasa. Soal otomatis disimpan & diunduh sekali (JSON + HTML berpasangan).
-       Tombol "UNDUH ↓" (JSON + HTML sekaligus) muncul selama halaman ujian terbuka saja.
-    3. Setelah ujian selesai naskah tetap tersimpan di perangkat (5 sesi terakhir);
-       tombolnya tidak lagi menganggu halaman lain.
+    2. Mulai ujian seperti biasa. Unduhan berjalan sendiri sekali per sesi
+       (JSON + HTML berpasangan) tepat setelah soal pertama tampil.
+    3. Tidak ada tombol di layar. Naskah tetap tersimpan di perangkat (5 sesi terakhir);
+       berkas hasil unduhan ada di folder unduhan perangkat.
     Catatan: kunci jawaban tidak ikut, karena respons siswa tidak memuatnya.
 */
 
@@ -27,8 +27,7 @@
   const AUTO_DOWNLOAD = true;
   const STORE_PREFIX = 'sisku-captured-';
   const MAX_KEEP = 5;
-
-  const state = { autoDone: new Set(), ui: null, visibleTimer: null };
+  const state = { autoDone: new Set() };
   window.__siskuCapture = state;
 
   const safeName = (value) => String(value || 'soal').replace(/[^\w.\-]+/g, '_').slice(0, 60);
@@ -55,15 +54,14 @@
     return null;
   }
 
-  // ---------- apa yang sedang tampil ----------
-  const runnerOpen = () => {
-    const runner = document.querySelector('#exam-runner');
-    return Boolean(runner && !runner.hidden);
-  };
-
-  // Tangkapan layak ditawarkan hanya saat runner ujian terbuka.
-  function currentPayload() {
-    return runnerOpen() ? latest() : null;
+  // ---------- unduh otomatis ----------
+  // Tidak ada tombol. Unduhan berjalan sekali per sesi, tepat setelah soal pertama
+  // benar-benar tampil di layar, jadi pengawas bisa melihat prosesnya terjadi.
+  function autoDump(sessionId) {
+    if (!AUTO_DOWNLOAD || !sessionId || state.autoDone.has(sessionId)) return;
+    if (!document.querySelector('#exam-question-list .exam-question')) return;
+    state.autoDone.add(sessionId);
+    setTimeout(() => dump(), 600);
   }
 
   function download(name, mime, text) {
@@ -124,10 +122,7 @@ h1{font-size:18px}small{color:#64748b}ol{padding-left:22px}</style></head><body>
             options: question.options || {}
           }))
         });
-        if (AUTO_DOWNLOAD && !state.autoDone.has(sessionId)) {
-          state.autoDone.add(sessionId);
-          setTimeout(() => dump('json'), 600);
-        }
+        if (AUTO_DOWNLOAD) autoDump(sessionId);
       } catch (_) {}
       return response;
     });
@@ -163,16 +158,7 @@ h1{font-size:18px}small{color:#64748b}ol{padding-left:22px}</style></head><body>
     });
   }
 
-  // ---------- UI ----------
-  function paint() {
-    if (!state.ui) return;
-    const show = Boolean(currentPayload());
-    if (state.ui.dataset.shown === String(show)) return;
-    state.ui.dataset.shown = String(show);
-    state.ui.style.display = show ? 'block' : 'none';
-  }
-
-  // Unduhan selalu berpasangan: JSON (data mentah untuk pemrosesan) dan HTML (siap cetak),
+  // Unduhan selalu berpasangan: JSON (data mentah) dan HTML (siap cetak),
   // nama sama, hanya beda ekstensi, dengan jeda kecil agar browser tidak menolak unduhan ganda.
   function dump() {
     const payload = latest();
@@ -182,46 +168,30 @@ h1{font-size:18px}small{color:#64748b}ol{padding-left:22px}</style></head><body>
     setTimeout(() => download(base + '.html', 'text/html', toHtml(payload)), 350);
   }
 
-  function mount() {
-    const box = document.createElement('div');
-    box.style.cssText = 'position:fixed;left:8px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:2147483640;' +
-      'display:none;font:600 11px system-ui,sans-serif';
-    const button = (label, handler, background) => {
-      const element = document.createElement('button');
-      element.type = 'button';
-      element.textContent = label;
-      element.style.cssText = `margin-right:4px;padding:5px 8px;border:0;border-radius:7px;color:#fff;background:${background};cursor:pointer;box-shadow:0 2px 6px rgba(15,23,42,.25)`;
-      element.addEventListener('click', handler);
-      box.append(element);
-    };
-    button('UNDUH ↓', () => dump(), '#065f46');
-    document.body.append(box);
-    state.ui = box;
-    paint();
-  }
-
+  // Cadangan: soal bisa muncul lewat DOM (attempt dilanjutkan tanpa respons /start).
+  // Saat itu data belum ada di penyimpanan, jadi kumpulkan dulu baru unduh.
   function observeList() {
+    const attach = (target) => {
+      new MutationObserver(() => {
+        if (!target.querySelector('.exam-question')) return;
+        harvestDom();
+        autoDump('dom-' + target.querySelectorAll('.exam-question').length);
+      }).observe(target, { childList: true, subtree: false });
+    };
     const list = document.querySelector('#exam-question-list');
-    if (list) { new MutationObserver(harvestDom).observe(list, { childList: true, subtree: true }); return; }
+    if (list) { attach(list); return; }
     const watcher = new MutationObserver(() => {
       const target = document.querySelector('#exam-question-list');
       if (!target) return;
       watcher.disconnect();
-      new MutationObserver(harvestDom).observe(target, { childList: true, subtree: true });
-      harvestDom();
+      attach(target);
     });
     watcher.observe(document.body, { childList: true, subtree: true });
   }
 
   const boot = () => {
     if (!document.body) return setTimeout(boot, 60);
-    mount();
     observeList();
-    // aturan tampil: hanya saat halaman ujian terbuka
-    state.visibleTimer = setInterval(() => {
-      if (!runnerOpen()) { if (state.ui && state.ui.style.display !== 'none') state.ui.style.display = 'none'; return; }
-      paint();
-    }, 1200);
   };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);

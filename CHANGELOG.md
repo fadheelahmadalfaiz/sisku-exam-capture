@@ -2,6 +2,16 @@
 
 Format mengikuti Keep a Changelog; versi mengikuti header `@version` userscript.
 
+## [1.3]
+
+### Diubah
+- Tombol `UNDUH ↓` dihapus seluruhnya. Unduhan kini murni otomatis, sekali per sesi, tepat setelah soal pertama benar-benar tampil di layar (jeda 600 ms).
+- Unduhan dari respons `start` maupun dari DOM sama-sama melewati satu jalur `autoDump()` yang sama, jadi tidak ada yang tertinggal.
+- Elemen UI (`mount`, `paint`, timer tampil 1,2 dtk) ikut dibuang sehingga tidak ada node tambahan di halaman.
+
+### Catatan
+- Karena tidak ada tombol, tidak ada lagi unduhan ulang manual; naskah tetap tersimpan di `localStorage` 5 sesi terakhir bila perlu diambil lagi.
+
 ## [1.2]
 
 ### Diubah
